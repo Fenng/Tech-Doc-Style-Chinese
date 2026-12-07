@@ -259,6 +259,10 @@ Claude Code 会根据 `SKILL.md` 里的 `description` 自动判断何时调用�
 python scripts/lint_copy_rules.py
 ```
 
+也可在浏览器中运行现有检查器，校验仓库内置的 Markdown：
+
+[![Run now](https://env.now/badges/run-now.svg)](https://env.now/bash+python/gh/Fenng/Tech-Doc-Style-Chinese?entrypoint=scripts/lint_copy_rules.py)
+
 仅检查指定文件或目录：
 
 ```bash
