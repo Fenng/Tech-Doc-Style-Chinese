@@ -15,6 +15,10 @@ from scripts.unwrap_md_paragraphs import (
 
 
 class JoinSpacingTest(unittest.TestCase):
+    def test_spacing_around_chinese_code(self):
+        self.assertEqual(unwrap_text("使用\n`中文`\n命令。")[0], "使用 `中文` 命令。")
+        self.assertEqual(unwrap_text("说明：\n`中文`\n。")[0], "说明：`中文`。")
+
     def test_chinese_to_chinese_has_no_space(self):
         self.assertEqual(joiner("模型把它写成", "多行文本"), "")
 

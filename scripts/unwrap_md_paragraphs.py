@@ -165,6 +165,11 @@ def joiner(left: str, right: str) -> str:
     if not tail or not head:
         return ""
 
+    # 行内代码的外侧独立留白，即使代码内容本身是中文。
+    if ((left.endswith("`") and is_wide(head) and not is_wide_punct(head))
+            or (right.startswith("`") and is_wide(tail) and not is_wide_punct(tail))):
+        return " "
+
     if is_wide(tail) or is_wide(head):
         if is_wide(tail) and is_wide(head):
             return ""
