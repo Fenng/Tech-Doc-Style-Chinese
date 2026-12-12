@@ -1,6 +1,6 @@
 # Chinese Tech Doc Style
 
-本项目是一份面向中文技术文档、产品文案与界面文案的写作 Skill，支持撰写、改写、校对和审阅。
+本项目是一份面向中文技术文档、产品文案与界面文案的写作 Skill，支持撰写、改写、校对和审阅。下文提供 Codex、Claude Code、Google Antigravity 和 Gemini CLI 的安装与使用说明。
 
 这份 Skill 的目标很明确：中文技术写作应更克制、更准确、更易读。不追求宣传感，也不试图把所有内容都写成统一模板，而是聚焦几类高频问题：
 
@@ -133,62 +133,108 @@ tech-doc-style-chinese/
 - `scripts/unwrap_md_paragraphs.py`：展开段落硬换行的工具
 - `tests/`：检查器、技能结构和硬换行工具的回归测试
 
-## 如何在 Codex 中使用
+## 安装与使用
 
-### 使用 npx 安装（推荐）
+按使用的工具选择一种安装方式。以下终端命令适用于 macOS 和 Linux。使用 `npx` 需要 Node.js，使用 `git clone` 时目标目录应为空或尚未创建。
 
-如果本机有 Node.js 环境，可直接用 `npx skills` 安装：
+### Codex
 
-```bash
-# 直接安装
-npx skills add https://github.com/Fenng/tech-doc-style-chinese
-```
-
-如需无交互并明确安装到全局 Codex，可使用：
+在项目根目录执行以下命令。加上 `-g` 可安装到用户级目录，供所有项目使用。
 
 ```bash
-npx -y skills add https://github.com/Fenng/tech-doc-style-chinese -a codex -g
+npx skills add https://github.com/Fenng/Tech-Doc-Style-Chinese -a codex
 ```
 
-参数说明：
-
-- `-a codex` 表示安装到 Codex agent
-- `-g` 表示全局安装（用户级），不加则安装到当前项目范围
-- `-y` 表示跳过交互确认，便于自动化执行
-
-安装后建议重启 Codex，以确保新 Skill 被加载。
-
-### 按 Release 安装（推荐）
-
-团队可以固定使用同一版本。以下命令将 [v0.3.3](https://github.com/Fenng/Tech-Doc-Style-Chinese/releases/tag/v0.3.3) 安装到新的用户级目录。
-
-```bash
-skills_dir="${CODEX_HOME:-$HOME/.codex}/skills"
-mkdir -p "$skills_dir"
-
-git clone --depth 1 --branch v0.3.3 \
-  https://github.com/Fenng/tech-doc-style-chinese.git \
-  "$skills_dir/tech-doc-style-chinese"
-```
-
-如需其他版本，将 `v0.3.3` 替换为对应的发布标签。
-
-### 本地目录安装（开发场景）
-
-在仓库根目录执行以下命令。已有安装目录中的同名文件会被覆盖。
+团队如需固定版本，可直接安装 [v0.3.3](https://github.com/Fenng/Tech-Doc-Style-Chinese/releases/tag/v0.3.3) 到用户级目录。
 
 ```bash
 skill_dir="${CODEX_HOME:-$HOME/.codex}/skills/tech-doc-style-chinese"
+git clone --depth 1 --branch v0.3.3 https://github.com/Fenng/Tech-Doc-Style-Chinese.git "$skill_dir"
+```
+
+在 Codex 中输入 `$tech-doc-style-chinese` 可显式调用。
+
+### Claude Code
+
+在项目根目录执行以下命令。默认安装到当前项目，加上 `-g` 可安装到用户级目录。
+
+```bash
+npx skills add https://github.com/Fenng/Tech-Doc-Style-Chinese -a claude-code
+```
+
+也可以请 Claude Code 直接安装，说明希望使用的安装范围。
+
+```text
+请将 https://github.com/Fenng/Tech-Doc-Style-Chinese 中的 Skill 安装到当前项目。
+```
+
+### Google Antigravity
+
+Antigravity App、CLI 和 IDE 共用以下用户级目录。只需安装一次。
+
+```bash
+skill_dir="$HOME/.gemini/config/skills/tech-doc-style-chinese"
+git clone --depth 1 --branch v0.3.3 https://github.com/Fenng/Tech-Doc-Style-Chinese.git "$skill_dir"
+```
+
+仅在当前项目使用时，将完整的 Skill 目录放在项目根目录下的 `.agents/skills/tech-doc-style-chinese/`。IDE 也兼容旧目录 `~/.gemini/antigravity/skills/`。
+
+在 Antigravity App 或 CLI 中输入 `/tech-doc-style-chinese` 可显式调用。若 CLI 已在运行，先执行 `/skills reload`。
+
+### Gemini CLI
+
+在终端执行以下命令，按提示确认安装。默认安装到用户级目录。仅在当前项目使用时，在项目根目录执行并加上 `--scope workspace`。
+
+```bash
+gemini skills install https://github.com/Fenng/Tech-Doc-Style-Chinese.git
+```
+
+在 Gemini CLI 交互会话中依次执行以下命令，确认列表中出现 `tech-doc-style-chinese`。项目级 Skill 需要在受信任的工作区中加载。
+
+```text
+/skills reload
+/skills list
+```
+
+**官方文档**
+
+- [Google Antigravity 的 Agent Skills](https://antigravity.google/docs/skills/)
+- [Gemini CLI 的 Agent Skills](https://geminicli.com/docs/cli/skills/)
+
+### 从本地源码安装
+
+在本仓库根目录执行以下命令。按需选择一个目标目录，已有的同名文件会被覆盖。
+
+```bash
+# Codex
+skill_dir="${CODEX_HOME:-$HOME/.codex}/skills/tech-doc-style-chinese"
+# Claude Code
+# skill_dir="$HOME/.claude/skills/tech-doc-style-chinese"
+# Google Antigravity
+# skill_dir="$HOME/.gemini/config/skills/tech-doc-style-chinese"
+# Gemini CLI
+# skill_dir="$HOME/.gemini/skills/tech-doc-style-chinese"
+
 mkdir -p "$skill_dir" && cp -R SKILL.md agents references scripts "$skill_dir/"
 ```
 
-### 验证 Codex 安装
+从 v0.3.3 起，两个检查工具都依赖 `scripts/markdown_structure.py`。手动升级时请复制整个 `scripts/` 目录。
 
-以下命令检查用户级安装的规则文件，并用 Python 3 运行两个工具。两项检查均输出 `PASS` 即表示通过。从 v0.3.3 起，两个工具都依赖 `scripts/markdown_structure.py`。手动升级时请复制整个 `scripts/` 目录。
+## 验证安装
+
+先在所用工具中确认已加载 `tech-doc-style-chinese`，再尝试以下校对任务。
+
+```text
+请用 tech-doc-style-chinese 校对以下句子，只调整排版。
+使用API获取数据，等待3秒。
+```
+
+预期结果为「使用 API 获取数据，等待 3 秒。」
+
+如需检查文件是否完整，请在已安装的 Skill 根目录（包含 `SKILL.md`）运行以下命令。需要 Python 3。两项检查均输出 `PASS` 表示规则文件和脚本通过本地检查。
 
 ```bash
-skill_dir="${CODEX_HOME:-$HOME/.codex}/skills/tech-doc-style-chinese"
-(cd "$skill_dir" && test -s SKILL.md &&
+(test -s SKILL.md &&
   test -s references/terminology-and-typography.md &&
   test -s references/controlled-technical-chinese.md &&
   test -s references/api-status-copy.md &&
@@ -197,86 +243,7 @@ skill_dir="${CODEX_HOME:-$HOME/.codex}/skills/tech-doc-style-chinese"
   python3 -B scripts/unwrap_md_paragraphs.py --check SKILL.md references)
 ```
 
-安装完成后，可在任务中显式调用：
-
-```text
-Use $tech-doc-style-chinese to rewrite this Chinese technical copy.
-```
-
-或者直接在相关任务中触发，例如：
-
-- 重写中文技术文案
-- 整理 FAQ
-- 优化 API 文档措辞
-- 优化落地页中文文案
-
-## 如何在 Claude Code 中使用
-
-### 直接让 Claude Code 安装（最简单）
-
-如果当前 Claude Code 环境支持安装 Skills，可让它读取本仓库并安装：
-
-```text
-请安装这份 Skill：https://github.com/Fenng/tech-doc-style-chinese
-```
-
-这种方式较省事，但具体装到项目级还是全局取决于 Claude Code 当时的能力与判断。团队协作或需要写进文档、CI 的场景，建议用下面的 npx 命令。
-
-### 使用 npx 安装（推荐）
-
-如果本机有 Node.js 环境，可直接用 `npx skills` 安装：
-
-```bash
-# 安装到当前项目
-npx skills add https://github.com/Fenng/tech-doc-style-chinese -a claude-code
-```
-
-如需无交互并明确安装到全局 Claude Code，可使用：
-
-```bash
-npx -y skills add https://github.com/Fenng/tech-doc-style-chinese -a claude-code -g
-```
-
-参数说明：
-
-- `-a claude-code` 表示安装到 Claude Code
-- `-g` 表示全局安装（用户级，写入 `~/.claude/skills/`），不加则安装到当前项目范围（写入 `./.claude/skills/`）
-- `-y` 表示跳过交互确认，便于自动化执行
-
-安装后建议重启 Claude Code，以确保新 Skill 被加载。
-
-### 本地目录安装（开发场景）
-
-在仓库根目录执行以下命令。已有安装目录中的同名文件会被覆盖。
-
-```bash
-skill_dir="$HOME/.claude/skills/tech-doc-style-chinese"
-mkdir -p "$skill_dir" && cp -R SKILL.md references scripts "$skill_dir/"
-```
-
-### 验证 Claude Code 安装
-
-以下命令验证用户级安装。若安装在当前项目中，将第一行的目录改为 `./.claude/skills/tech-doc-style-chinese`。两项检查均输出 `PASS` 即表示通过。
-
-```bash
-skill_dir="$HOME/.claude/skills/tech-doc-style-chinese"
-(cd "$skill_dir" && test -s SKILL.md &&
-  test -s references/terminology-and-typography.md &&
-  test -s references/controlled-technical-chinese.md &&
-  test -s references/api-status-copy.md &&
-  test -s references/project-overrides-example.md &&
-  python3 -B scripts/lint_copy_rules.py SKILL.md references &&
-  python3 -B scripts/unwrap_md_paragraphs.py --check SKILL.md references)
-```
-
-Claude Code 会根据 `SKILL.md` 里的 `description` 自动判断何时调用该 Skill，无须手动触发，例如：
-
-- 重写中文技术文案
-- 整理 FAQ
-- 优化 API 文档措辞
-- 优化落地页中文文案
-
-## 如何做项目级覆盖
+## 项目级配置
 
 这份 Skill 只放通用规则，不把某个项目的版本展示、品牌语气、术语表或信息架构硬编码到核心规范里。
 
@@ -293,7 +260,9 @@ Claude Code 会根据 `SKILL.md` 里的 `description` 自动判断何时调用�
 
 模板本身不包含默认生效的业务术语。不要把示例文件当成目标项目约定。
 
-## 轻量校验与 CI
+## 自动检查工具
+
+### 文案检查与 CI
 
 仓库内置了一个零依赖校验脚本，用于检查高频规则。结果分为：
 
@@ -335,7 +304,7 @@ python -m unittest discover -s tests -v
 
 GitHub Actions 配置文件为 `.github/workflows/skill-lint.yml`，会在 `pull_request` 和 `main` 分支 `push` 时自动运行。
 
-## 展开段落硬换行
+### 展开段落硬换行
 
 为了控制源码行宽而在段落中间手动断行，会让源文件读起来很碎；中文与英文边界上的断行还会在部分渲染器里多出或吞掉空格。仓库提供一个零依赖脚本，把段落和列表项还原为「一段一行」，正文靠编辑器软换行阅读。
 
