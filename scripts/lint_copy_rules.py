@@ -18,6 +18,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+if __package__:
+    from .markdown_structure import front_matter_end
+else:
+    from markdown_structure import front_matter_end
+
 DEFAULT_TARGETS = ["."]
 INLINE_IGNORE_MARKER = "<!-- copy-lint-disable-line -->"
 SKIP_DIR_NAMES = {".git", ".venv", "node_modules", "vendor"}
@@ -61,10 +66,11 @@ def mask_code_spans(source: str) -> str:
     return "".join(chars)
 
 
-URL_RE = re.compile(r'''https?://[^\s<>"'，。；：！？、（）「」『』【】]+''')
+URL_BOUNDARIES = r'''\s<>"'，。；：！？、（）「」『』【】'''
+URL_RE = re.compile(rf"https?://[^{URL_BOUNDARIES}]+")
 API_PATH_RE = re.compile(
     r"(?<![A-Za-z0-9_])/[A-Za-z0-9._~%-]+"
-    r"(?:/[A-Za-z0-9._~%-]+)*(?:\?[^\s)]*)?(?![A-Za-z0-9_])"
+    rf"(?:/[A-Za-z0-9._~%-]+)*(?:\?[^{URL_BOUNDARIES})]*)?(?![A-Za-z0-9_])"
 )
 INLINE_LINK_RE = re.compile(r"(!?\[[^\]]*]\()([^)]+)(\))")
 
@@ -226,12 +232,27 @@ def scan_markdown(path: Path) -> list[Violation]:
     fence_delimiter: str | None = None
     source = path.read_text(encoding="utf-8")
     raw_lines = source.splitlines()
+    literal_mask = mask_code_spans(source)
     # Preserve line/column positions, including multiline HTML attributes.
-    source = HTML_TAG_RE.sub(
-        lambda match: re.sub(r"[^\r\n]", " ", match.group()), source
-    )
-    lines = mask_code_spans(source).splitlines()
-    in_front_matter = bool(lines and lines[0].strip() == "---")
+    lines = HTML_TAG_RE.sub(
+        lambda match: re.sub(r"[^\r\n]", " ", match.group()), literal_mask
+    ).splitlines()
+    tag_lines = literal_mask.splitlines()
+    # 未闭合的代码标签不应屏蔽余下文档。忽略反引号中的示例标签。
+    pending = {"pre": [], "code": []}
+    paired = set()
+    for number, line in enumerate(tag_lines, 1):
+        for tag in HTML_TAG_RE.finditer(line):
+            name = re.match(r"<(/?)(pre|code)(?=[\s/>])", tag.group(), re.I)
+            if not name or tag.group().endswith("/>"):
+                continue
+            stack = pending[name.group(2).lower()]
+            if not name.group(1):
+                stack.append((number, tag.start()))
+            elif stack:
+                paired.add(stack.pop())
+    front_end = front_matter_end(raw_lines)
+    html_code = None
     previous_depth = 0
     paragraph_open = False
     indented_code = False
@@ -243,9 +264,7 @@ def scan_markdown(path: Path) -> list[Violation]:
         raw = raw_lines[line_no - 1]
         # HTML masking must not turn a tag into apparent code indentation.
         content = raw
-        if in_front_matter:
-            if line_no != 1 and raw.strip() in {"---", "..."}:
-                in_front_matter = False
+        if line_no <= front_end:
             continue
 
         # Only consume the containers recorded at the opening fence. Symbols
@@ -287,6 +306,14 @@ def scan_markdown(path: Path) -> list[Violation]:
             list_indents.clear()
         previous_depth = depth
 
+        tag_offset = 0
+        if html_code:
+            close = re.search(rf"</{html_code}\s*>", raw, re.I)
+            if not close:
+                continue
+            lines[line_no - 1] = " " * close.end() + lines[line_no - 1][close.end():]
+            tag_offset = close.end()
+            html_code = None
         if not content.strip():
             paragraph_open = False
             continue
@@ -297,8 +324,7 @@ def scan_markdown(path: Path) -> list[Violation]:
             indented_code = False
         container_indent = list_indents[-1] if list_indents else 0
         content = content[container_indent:]
-        item = LIST_ITEM_RE.match(content)
-        if item and len(item.group(1)) <= 3:
+        while (item := LIST_ITEM_RE.match(content)) and len(item.group(1)) <= 3:
             # Up to four padding spaces belong to a list marker. Greater
             # padding leaves indentation that can start an indented code block.
             padding = len(item.group(2))
@@ -329,10 +355,28 @@ def scan_markdown(path: Path) -> list[Violation]:
         paragraph_open = not bool(re.match(
             r"^ {0,3}(?:#{1,6}(?:\s|$)|(?:[-*_] *){3,}$|=+\s*$)", content
         ))
+        visible = lines[line_no - 1]
+        # 只屏蔽代码元素，保留同一行中标签外的正文及其列号。
+        start = 0
+        for tag in HTML_TAG_RE.finditer(tag_lines[line_no - 1], tag_offset):
+            name = re.match(r"<(/?)(pre|code)(?=[\s/>])", tag.group(), re.I)
+            if not name:
+                continue
+            element = name.group(2).lower()
+            if not html_code and not name.group(1) and not tag.group().endswith("/>"):
+                if (line_no, tag.start()) not in paired:
+                    continue
+                html_code = element
+                start = tag.start()
+            elif html_code == element and name.group(1):
+                visible = visible[:start] + " " * (tag.end() - start) + visible[tag.end():]
+                html_code = None
+        if html_code:
+            visible = visible[:start]
         if INLINE_IGNORE_MARKER in raw:
             continue
 
-        visible = prepare_visible_line(lines[line_no - 1])
+        visible = prepare_visible_line(visible)
 
         for quote, label in FORBIDDEN_QUOTES.items():
             for match in re.finditer(re.escape(quote), visible):

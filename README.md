@@ -66,6 +66,32 @@
 
 STE 面向英文技术文档，其受控词典、词性、时态和句长规则不能直接套用于中文。本项目不是该标准的中文版本，也不承诺输出符合该标准；自动检查结果不代表 STE 合规。标准背景见 [ASD-STE100 官方说明](https://www.asd-ste100.org/about_STE.html)。
 
+## 改写前后对照
+
+### 中文排版
+
+**改写前**　`点击“保存”后，等待3秒再调用API。`
+
+**改写后**　`点击「保存」后，等待 3 秒再调用 API。`
+
+### 技术文案
+
+**改写前**　`通过该平台，开发者被赋能以实现对多个服务日志的一站式检索。`
+
+**改写后**　开发者可以在平台上集中搜索多个服务的日志。
+
+### 操作步骤与风险提示
+
+**改写前**　选择备份文件并点击「恢复」，操作前需暂停写入，因为恢复会覆盖现有数据。
+
+**改写后**
+
+> **警告**　恢复备份会覆盖现有数据。
+
+1. 暂停写入。
+2. 选择备份文件。
+3. 点击「恢复」。
+
 ## 仓库结构
 
 ```text
@@ -82,6 +108,7 @@ tech-doc-style-chinese/
 │   └── terminology-and-typography.md
 ├── scripts/
 │   ├── lint_copy_rules.py
+│   ├── markdown_structure.py
 │   └── unwrap_md_paragraphs.py
 └── tests/
     ├── test_lint_copy_rules.py
@@ -97,6 +124,7 @@ tech-doc-style-chinese/
 - `agents/openai.yaml`：技能展示元数据
 - `references/`：按任务读取的详细规则和项目覆盖模板
 - `scripts/lint_copy_rules.py`：轻量检查器
+- `scripts/markdown_structure.py` 供两个工具共用。单独复制工具时，请将此文件放在同一目录。
 - `scripts/unwrap_md_paragraphs.py`：展开段落硬换行的工具
 - `tests/`：检查器、技能结构和硬换行工具的回归测试
 
@@ -127,32 +155,41 @@ npx -y skills add https://github.com/Fenng/tech-doc-style-chinese -a codex -g
 
 ### 按 Release 安装（推荐）
 
-固定版本安装，便于团队复现：
+团队可以固定使用同一版本。以下命令将 [v0.3.3](https://github.com/Fenng/Tech-Doc-Style-Chinese/releases/tag/v0.3.3) 安装到新的用户级目录。
 
 ```bash
-CODEX_HOME="${CODEX_HOME:-$HOME/.codex}"
-mkdir -p "$CODEX_HOME/skills"
+skills_dir="${CODEX_HOME:-$HOME/.codex}/skills"
+mkdir -p "$skills_dir"
 
-git clone --depth 1 --branch <release-tag> \
+git clone --depth 1 --branch v0.3.3 \
   https://github.com/Fenng/tech-doc-style-chinese.git \
-  "$CODEX_HOME/skills/tech-doc-style-chinese"
+  "$skills_dir/tech-doc-style-chinese"
 ```
 
-`<release-tag>` 可替换为已发布版本，例如 `v0.1.0.2.4`。
+如需其他版本，将 `v0.3.3` 替换为对应的发布标签。
 
 ### 本地目录安装（开发场景）
 
-如果正在本地修改或调试，可直接复制目录：
+在仓库根目录执行以下命令。已有安装目录中的同名文件会被覆盖。
 
 ```bash
-mkdir -p "$CODEX_HOME/skills/tech-doc-style-chinese"
-cp -R ./* "$CODEX_HOME/skills/tech-doc-style-chinese/"
+skill_dir="${CODEX_HOME:-$HOME/.codex}/skills/tech-doc-style-chinese"
+mkdir -p "$skill_dir" && cp -R SKILL.md agents references scripts "$skill_dir/"
 ```
 
-安装后可快速校验：
+### 验证 Codex 安装
+
+以下命令检查用户级安装的规则文件，并用 Python 3 运行两个工具。两项检查均输出 `PASS` 即表示通过。从 v0.3.3 起，两个工具都依赖 `scripts/markdown_structure.py`。手动升级时请复制整个 `scripts/` 目录。
 
 ```bash
-test -f "$CODEX_HOME/skills/tech-doc-style-chinese/SKILL.md" && echo "installed"
+skill_dir="${CODEX_HOME:-$HOME/.codex}/skills/tech-doc-style-chinese"
+(cd "$skill_dir" && test -s SKILL.md &&
+  test -s references/terminology-and-typography.md &&
+  test -s references/controlled-technical-chinese.md &&
+  test -s references/api-status-copy.md &&
+  test -s references/project-overrides-example.md &&
+  python3 -B scripts/lint_copy_rules.py SKILL.md references &&
+  python3 -B scripts/unwrap_md_paragraphs.py --check SKILL.md references)
 ```
 
 安装完成后，可在任务中显式调用：
@@ -205,18 +242,26 @@ npx -y skills add https://github.com/Fenng/tech-doc-style-chinese -a claude-code
 
 ### 本地目录安装（开发场景）
 
-如果正在本地修改或调试，可直接复制目录：
+在仓库根目录执行以下命令。已有安装目录中的同名文件会被覆盖。
 
 ```bash
-mkdir -p ~/.claude/skills/tech-doc-style-chinese
-cp SKILL.md ~/.claude/skills/tech-doc-style-chinese/
-cp -R references ~/.claude/skills/tech-doc-style-chinese/
+skill_dir="$HOME/.claude/skills/tech-doc-style-chinese"
+mkdir -p "$skill_dir" && cp -R SKILL.md references scripts "$skill_dir/"
 ```
 
-安装后可快速校验：
+### 验证 Claude Code 安装
+
+以下命令验证用户级安装。若安装在当前项目中，将第一行的目录改为 `./.claude/skills/tech-doc-style-chinese`。两项检查均输出 `PASS` 即表示通过。
 
 ```bash
-test -f ~/.claude/skills/tech-doc-style-chinese/SKILL.md && echo "installed"
+skill_dir="$HOME/.claude/skills/tech-doc-style-chinese"
+(cd "$skill_dir" && test -s SKILL.md &&
+  test -s references/terminology-and-typography.md &&
+  test -s references/controlled-technical-chinese.md &&
+  test -s references/api-status-copy.md &&
+  test -s references/project-overrides-example.md &&
+  python3 -B scripts/lint_copy_rules.py SKILL.md references &&
+  python3 -B scripts/unwrap_md_paragraphs.py --check SKILL.md references)
 ```
 
 Claude Code 会根据 `SKILL.md` 里的 `description` 自动判断何时调用该 Skill，无须手动触发，例如：
