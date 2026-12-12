@@ -16,8 +16,6 @@
 
 以下终端命令适用于 macOS 和 Linux。使用 `npx` 需要 Node.js，使用 `git clone` 时目标目录应为空或尚未创建。
 
-固定安装 v0.3.3 时无法使用中文自动排版。如需此功能，请安装当前源码。
-
 ### Codex
 
 在项目根目录执行以下命令。加上 `-g` 可安装到用户级目录，供所有项目使用。
@@ -26,11 +24,11 @@
 npx skills add https://github.com/Fenng/Tech-Doc-Style-Chinese -a codex
 ```
 
-团队如需固定版本，可直接安装 [v0.3.3](https://github.com/Fenng/Tech-Doc-Style-Chinese/releases/tag/v0.3.3) 到用户级目录。
+团队如需固定版本，可直接安装 [v0.4.0](https://github.com/Fenng/Tech-Doc-Style-Chinese/releases/tag/v0.4.0) 到用户级目录。
 
 ```bash
 skill_dir="${CODEX_HOME:-$HOME/.codex}/skills/tech-doc-style-chinese"
-git clone --depth 1 --branch v0.3.3 https://github.com/Fenng/Tech-Doc-Style-Chinese.git "$skill_dir"
+git clone --depth 1 --branch v0.4.0 https://github.com/Fenng/Tech-Doc-Style-Chinese.git "$skill_dir"
 ```
 
 在 Codex 中输入 `$tech-doc-style-chinese` 可直接调用。
@@ -55,7 +53,7 @@ Antigravity App、CLI 和 IDE 共用以下用户级目录。只需安装一次�
 
 ```bash
 skill_dir="$HOME/.gemini/config/skills/tech-doc-style-chinese"
-git clone --depth 1 --branch v0.3.3 https://github.com/Fenng/Tech-Doc-Style-Chinese.git "$skill_dir"
+git clone --depth 1 --branch v0.4.0 https://github.com/Fenng/Tech-Doc-Style-Chinese.git "$skill_dir"
 ```
 
 仅在当前项目使用时，将完整的 Skill 目录放在项目根目录下的 `.agents/skills/tech-doc-style-chinese/`。IDE 也兼容旧目录 `~/.gemini/antigravity/skills/`。
@@ -99,7 +97,7 @@ skill_dir="${CODEX_HOME:-$HOME/.codex}/skills/tech-doc-style-chinese"
 mkdir -p "$skill_dir" && cp -R SKILL.md agents references scripts "$skill_dir/"
 ```
 
-从 v0.3.3 起，两个检查工具都依赖 `scripts/markdown_structure.py`。手动升级时请复制整个 `scripts/` 目录。
+手动升级时请复制整个 `scripts/` 目录，两个检查工具共用其中的模块。
 
 ## 验证安装
 
@@ -112,7 +110,7 @@ mkdir -p "$skill_dir" && cp -R SKILL.md agents references scripts "$skill_dir/"
 
 预期结果为「使用 API 获取数据，等待 3 秒。」
 
-如需检查文件是否完整，请在已安装的 Skill 根目录（包含 `SKILL.md`）运行以下命令。需要 Python 3。两项检查均输出 `PASS` 表示规则文件和脚本通过本地检查。
+如需检查文件是否完整，请在已安装的 Skill 根目录（包含 `SKILL.md`）运行以下命令。需要 Python 3.10 或更高版本。两项检查均输出 `PASS` 表示规则文件和脚本通过本地检查。
 
 ```bash
 (test -s SKILL.md &&
@@ -120,6 +118,8 @@ mkdir -p "$skill_dir" && cp -R SKILL.md agents references scripts "$skill_dir/"
   test -s references/controlled-technical-chinese.md &&
   test -s references/api-status-copy.md &&
   test -s references/project-overrides-example.md &&
+  test -s references/natural-chinese.md &&
+  test -s scripts/typography.py &&
   python3 -B scripts/lint_copy_rules.py SKILL.md references &&
   python3 -B scripts/unwrap_md_paragraphs.py --check SKILL.md references)
 ```
@@ -255,6 +255,8 @@ STE 面向英文技术文档。本项目借鉴其中适用于中文的方法，�
 
 ### 文案检查与 CI
 
+**v0.4.0 升级提醒**　从 v0.3.3 升级后，`--strict` 会同时检查文案和中文排版。原先通过的 CI 可能因缺少空格或需要人工确认的排版提示而返回退出码 2。升级前可用新版脚本运行 `python3 scripts/lint_copy_rules.py --typography .` 查看新增提示，不会修改文件。未启用严格模式的默认文案检查不变。
+
 仓库内置了一个零依赖校验脚本，用于检查高频规则。结果分为：
 
 - `error`：高度确定的错误，检查器默认返回非零退出码
@@ -297,7 +299,7 @@ GitHub Actions 配置文件为 `.github/workflows/skill-lint.yml`，会在 `pull
 
 ### 中文自动排版
 
-以下参数适用于当前源码，固定版本 v0.3.3 尚未包含这项功能。只需 Python 3.10 或更高版本，无需安装第三方库。
+中文自动排版需要 Python 3.10 或更高版本，无需安装第三方库。
 
 ```bash
 # 只检查排版，不改文件
@@ -319,8 +321,13 @@ python3 scripts/lint_copy_rules.py --fix --diff --keep '示例App' docs/
 | T004、T005 | 清理中文全角标点旁的空格，合并正文中的部分重复空格 |
 | T006、T007 | 调整常见单位和符号的留白，如 `10 GB`、`200 ms`、`50%`、`90°` |
 | T008 至 T010 | 提示复核引号、省略号和半角标点，保留原文 |
+| T011 | 发现疑似命令参数时跳过整行，提示人工确认 |
 
-默认文案检查保持不变。`--strict` 同时检查文案与排版，`--typography --strict` 只检查排版。有未解决的提示时，严格模式返回 2。修复模式只处理排版，必须明确指定文件或目录。`--diff` 仅显示拟写入的差异，人工复核提示输出到标准错误。
+本项目默认写作 `50%`。按国际单位制（SI）排版时应写作 `50 %`，可用 `--keep ' %'` 跳过包含该写法的行。详见[单位与百分号](./references/terminology-and-typography.md#数字单位与日期)。
+
+普通正文中的 `200ms` 会改为 `200 ms`。命令参数如 `--timeout 200ms` 应用反引号包住，方便脚本继续处理同一行的正文。数字之间的 `%` 可能表示取模，保留原有间距。裸 URL 中的中文标点可能属于地址，脚本会保留到下一个空白字符或行尾。
+
+`--typography --strict` 只检查排版。有未解决的提示时，严格模式返回 2。修复模式只处理排版，必须明确指定文件或目录。`--diff` 仅显示拟写入的差异，人工复核提示输出到标准错误。
 
 工具处理可识别的中文段落和列表正文，跳过代码块、表格、标题、引用块及部分复杂标记。简单链接仅调整外侧留白。专名和未标记的技术字面量可能无法自动识别，建议先预览，用行内代码保护字面量，或使用 `--keep` 和单行忽略标记。写回前检查所有目标的编码和重复执行结果，逐文件替换，不提供整批回滚。
 
