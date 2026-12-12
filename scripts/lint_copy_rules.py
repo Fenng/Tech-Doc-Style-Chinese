@@ -479,7 +479,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="将 warning 和 style 也作为失败处理",
+        help="同时检查排版；warning、style 和排版提示也会使检查失败",
     )
     parser.add_argument("--typography", action="store_true", help="只检查中文排版")
     parser.add_argument("--fix", action="store_true", help="仅修复确定的排版空格")
@@ -553,7 +553,7 @@ def run_typography(args, targets):
             _, issues = format_markdown(updated, args.keep)
         count += len(issues)
         for issue in issues:
-            if not args.diff or issue.rule in {"T008", "T009", "T010"}:
+            if not args.diff or issue.rule in {"T008", "T009", "T010", "T011"}:
                 print(f"{path}:{issue.line}:{issue.col} [style/{issue.rule}] {MESSAGES[issue.rule]}",
                       file=sys.stderr if args.diff else sys.stdout)
     if args.diff:

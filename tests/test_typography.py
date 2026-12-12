@@ -52,6 +52,30 @@ class TypographyTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(format_markdown(text), (text, []))
 
+    def test_url_punctuation_and_modulo(self):
+        for text in (
+            "请访问 https://example.com/文档（测试API）/a。",
+            "访问 https://example.com/?q=中文，测试API#第2节。",
+            "参见 www.example.com/中文（第2版）/API。",
+            "将 10 % 3 的结果写入文件。", "计算 10 %3 和 10% 3。",
+            "计算 10 % -3 的结果。",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(format_markdown(text), (text, []))
+        self.assertEqual(format_markdown("计算 10 % 3，增长50 %。")[0],
+                         "计算 10 % 3，增长 50%。")
+
+    def test_command_advice_excludes_protected_text(self):
+        for option in ("--timeout 200ms", "--timeout=200ms", "-t 200ms", "-t200ms"):
+            with self.subTest(option=option):
+                text = f"请运行 {option} 后重试。"
+                result, issues = format_markdown(text)
+                self.assertEqual(result, text)
+                self.assertEqual([(i.rule, i.col) for i in issues], [("T011", 5)])
+                protected = f"请运行 `{option}` 后重试。"
+                self.assertEqual(format_markdown(protected), (protected, []))
+        self.assertEqual(format_markdown("请访问 https://example.com/--timeout=200ms")[1], [])
+
     def test_advice_only(self):
         text = "点击“保存”按钮...中文(说明)"
         result, issues = format_markdown(text)
@@ -97,6 +121,30 @@ class TypographyCliTest(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), "\ufeff使用 API  \r\n等待 3 秒".encode())
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o640)
         self.assertEqual(self.cli("--fix", "--diff", ".").stdout, "")
+
+    def test_write_preserves_technical_literals(self):
+        protected = ("请访问 https://example.com/文档（测试API）/a。\n"
+                     "请运行 --timeout 200ms 后重试。\n"
+                     "将 10 % 3 的结果写入文件。\n")
+        source = protected + "耗时200ms，增长50 %。"
+        self.path.write_text(source, encoding="utf-8")
+        preview = self.cli("--fix", "--diff", self.path)
+        self.assertIn("T011", preview.stderr)
+        self.assertIn("+耗时 200 ms，增长 50%。", preview.stdout)
+        self.assertEqual(self.path.read_text(encoding="utf-8"), source)
+        result = self.cli("--fix", self.path)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("T011", result.stdout)
+        self.assertEqual(self.path.read_text(encoding="utf-8"), protected + "耗时 200 ms，增长 50%。")
+        self.assertEqual(self.cli("--fix", "--diff", self.path).stdout, "")
+        self.assertEqual(self.cli("--strict", self.path).returncode, 2)
+
+    def test_strict_adds_typography_to_default_lint(self):
+        self.path.write_text("耗时200ms。", encoding="utf-8")
+        self.assertEqual(self.cli(self.path).returncode, 0)
+        strict = self.cli("--strict", self.path)
+        self.assertEqual(strict.returncode, 2)
+        self.assertIn("T006", strict.stdout)
 
     def test_failed_preflight(self):
         for name in ("missing.md", "z.md", "link.md", "script.py"):

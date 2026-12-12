@@ -23,13 +23,17 @@ MESSAGES = {
     "T008": "确认中文引号是否应改为「」",
     "T009": "确认中文省略号是否应改为……",
     "T010": "确认是否应使用中文全角标点",
+    "T011": "疑似命令参数，已跳过整行。请核对参数并用行内代码标记命令",
 }
+OPTION = re.compile(r"(?<![A-Za-z0-9_.-])(?:--[A-Za-z][\w-]*|-[A-Za-z])(?=[ \t=]|\d)")
+# 裸 URL 中的中文标点可能属于路径或查询串。边界不明时保留到空白处。
 # 复杂链接、转义、模板和无法配对的标记整行跳过。
 TOKEN = re.compile(
     r"(?P<code>(?P<ticks>\x60+)(?!\x60).+?(?<!\x60)(?P=ticks)(?!\x60))"
     r"|(?P<link>\[(?P<label>[^\[\]\x60]+)\]\([^()\n]*\))"
     r"|(?P<brand>豆瓣FM|哔哩哔哩HD|Node\.js)"
-    r"|(?P<literal>(?:[a-zA-Z][a-zA-Z0-9+.-]*://|www\.|/|\.{1,2}/|~/)"
+    r"|(?P<literal>(?:[a-zA-Z][a-zA-Z0-9+.-]*://|www\.)\S+"
+    r"|(?:/|\.{1,2}/|~/)"
     r"[^\s，。；：！？、（）「」『』【】]+"
     r"|(?<![\w.-])[\w.+-]+[/@][^\s，。；：！？、（）「」『』【】]+"
     r"|(?<![\w.-])(?!\w*Node\.js)[\w.+-]+\.[a-zA-Z]{2,}(?![a-zA-Z]))"
@@ -93,18 +97,27 @@ def format_line(body, line, offset, issues):
     if body.lstrip().startswith(('"', "'")) and re.match(r"""^\s*["'][^"']+["']\s*:""", body):
         return body
     tokens = [m for m in TOKEN.finditer(body) if m.lastgroup != "space"]
-    if any(t.lastgroup == "char" and t.group() in "\x60[]<>\\{}$|_=/@*" for t in tokens):
-        return body
     # 不拆改代码、链接目标或路径中的内容。链接只参与两侧边界判断。
     plain = list(body)
     for token in tokens:
         if token.lastgroup in {"literal", "code", "link"}:
             plain[token.start():token.end()] = " " * len(token.group())
-    for match in ADVICE.finditer("".join(plain)):
+    visible = "".join(plain)
+    option = OPTION.search(visible)
+    if option:
+        issues.append(Issue(line, offset + option.start() + 1, "T011"))
+        return body
+    if any(t.lastgroup == "char" and t.group() in "\x60[]<>\\{}$|_=/@*" for t in tokens):
+        return body
+    for match in ADVICE.finditer(visible):
         issues.append(Issue(line, offset + match.start() + 1, match.lastgroup))
     parts = []
     cursor = 0
-    for left, right in zip(tokens, tokens[1:]):
+    for i, (left, right) in enumerate(zip(tokens, tokens[1:])):
+        # 数字之间的 % 可能是取模运算符，保留原有间距。
+        if (right.group() == "%" and i + 2 < len(tokens)
+                and tokens[i + 2].lastgroup == "number"):
+            continue
         gap = body[left.end():right.start()]
         change = spacing(left, right, gap)
         if change and gap != change[1]:
