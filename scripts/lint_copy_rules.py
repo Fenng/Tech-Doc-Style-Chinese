@@ -13,15 +13,20 @@
 from __future__ import annotations
 
 import argparse
+import difflib
+import os
 import re
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
 if __package__:
     from .markdown_structure import front_matter_end
+    from .typography import MESSAGES, format_markdown
 else:
     from markdown_structure import front_matter_end
+    from typography import MESSAGES, format_markdown
 
 DEFAULT_TARGETS = ["."]
 INLINE_IGNORE_MARKER = "<!-- copy-lint-disable-line -->"
@@ -476,7 +481,19 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="将 warning 和 style 也作为失败处理",
     )
-    return parser.parse_args()
+    parser.add_argument("--typography", action="store_true", help="只检查中文排版")
+    parser.add_argument("--fix", action="store_true", help="仅修复确定的排版空格")
+    parser.add_argument("--diff", action="store_true", help="与 --fix 一起预览，不写回")
+    parser.add_argument("--keep", action="append", default=[], metavar="TEXT",
+                        help="排版时跳过含指定字面量的行，可重复使用")
+    args = parser.parse_args()
+    if args.diff and not args.fix:
+        parser.error("--diff 需要与 --fix 一起使用")
+    if args.keep and (not (args.typography or args.fix or args.strict) or not all(args.keep)):
+        parser.error("--keep 需要非空文本，并与排版检查或修复一起使用")
+    if args.fix and not args.files:
+        parser.error("--fix 需要显式指定 Markdown 文件或目录")
+    return args
 
 
 def collect_targets(args: argparse.Namespace) -> list[Path]:
@@ -486,12 +503,16 @@ def collect_targets(args: argparse.Namespace) -> list[Path]:
     for item in raw_targets:
         path = Path(item)
         if not path.exists():
+            if args.fix or args.typography:
+                raise ValueError(f"目标不存在: {item}")
             print(f"[WARN] 文件不存在，已跳过: {item}", file=sys.stderr)
             continue
         if path.is_dir():
             for markdown in sorted(path.rglob("*.md")):
                 if any(part in SKIP_DIR_NAMES for part in markdown.parts):
                     continue
+                if args.fix and markdown.is_symlink():
+                    raise ValueError(f"不写入符号链接: {markdown}")
                 targets.append(markdown)
         else:
             targets.append(path)
@@ -501,14 +522,78 @@ def collect_targets(args: argparse.Namespace) -> list[Path]:
     )
 
 
+def write_checked(path, original, updated):
+    # 同目录临时文件避免写入中断时截断原文。
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        tmp = Path(stream.name)
+    try:
+        tmp.write_bytes(updated.encode("utf-8"))
+        tmp.chmod(path.stat().st_mode & 0o777)
+        if path.is_symlink() or path.read_bytes() != original:
+            raise ValueError(f"检查后文件发生变化: {path}")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def run_typography(args, targets):
+    changes = []
+    count = 0
+    for path in targets:
+        if not path.is_file() or path.suffix.lower() != ".md" or (args.fix and path.is_symlink()):
+            raise ValueError(f"需要普通 Markdown 文件: {path}")
+        original = path.read_bytes()
+        text = original.decode("utf-8")
+        updated, issues = format_markdown(text, args.keep)
+        if updated != text:
+            if format_markdown(updated, args.keep)[0] != updated:
+                raise ValueError(f"重复排版结果不一致，取消写入: {path}")
+            changes.append((path, original, updated))
+        if args.fix and not args.diff:
+            _, issues = format_markdown(updated, args.keep)
+        count += len(issues)
+        for issue in issues:
+            if not args.diff or issue.rule in {"T008", "T009", "T010"}:
+                print(f"{path}:{issue.line}:{issue.col} [style/{issue.rule}] {MESSAGES[issue.rule]}",
+                      file=sys.stderr if args.diff else sys.stdout)
+    if args.diff:
+        for path, original, updated in changes:
+            for line in difflib.unified_diff(original.decode().splitlines(True), updated.splitlines(True),
+                                             fromfile=f"a/{path}", tofile=f"b/{path}"):
+                sys.stdout.write(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n")
+    elif args.fix:
+        for path, original, updated in changes:
+            write_checked(path, original, updated)
+        print(f"已更新 {len(changes)} 个文件，剩余 {count} 条排版提示。")
+    else:
+        print(f"共检查 {len(targets)} 个文件，发现 {count} 条排版提示。")
+    return 2 if args.strict and count else 0
+
+
 def main() -> int:
     args = parse_args()
-    targets = collect_targets(args)
+    try:
+        if args.fix and any(Path(name).is_symlink() for name in args.files):
+            raise ValueError("不写入符号链接")
+        targets = collect_targets(args)
+        if targets and (args.typography or args.fix):
+            return run_typography(args, targets)
+    except (OSError, ValueError) as exc:
+        print(f"检查失败: {exc}", file=sys.stderr)
+        return 1
     if not targets:
         print("未找到可检查的 Markdown 文件。", file=sys.stderr)
         return 1
 
     findings = [item for target in targets for item in scan_markdown(target)]
+    if args.strict:
+        for path in targets:
+            source = path.read_text(encoding="utf-8")
+            lines = source.splitlines()
+            for issue in format_markdown(source, args.keep)[1]:
+                findings.append(Violation(file=path, line=issue.line, col=issue.col,
+                                          severity="style", kind=issue.rule,
+                                          message=MESSAGES[issue.rule], snippet=lines[issue.line - 1].strip()))
     if not findings:
         print(f"PASS: 共检查 {len(targets)} 个文件，未发现问题。")
         return 0
